@@ -194,6 +194,87 @@ class MarkdownPreviewTests(unittest.TestCase):
         self.assertNotIn("--alert-icon: url(\"/", html)
 
 
+class MarkdownFrontMatterTests(unittest.TestCase):
+    """GitHub-style YAML front matter in Markdown previews (issue #10)."""
+
+    def _body(self, text, **features):
+        from liveserverplus_lib.markdown_renderer import MarkdownRenderer
+
+        html = MarkdownRenderer().render(text, **features)
+        return html.split('<main class="markdown-body">', 1)[1].split("</main>", 1)[0].strip()
+
+    def test_front_matter_precedes_the_rendered_body(self):
+        body = self._body(
+            "---\ntitle: Example\nupdated: 2026-12-07\n---\n\n# Heading\n\nBody text."
+        )
+
+        self.assertTrue(body.startswith("<table"))
+        self.assertIn("<thead><tr><th>title</th><th>updated</th></tr></thead>", body)
+        self.assertIn("<tbody><tr><td>Example</td><td>2026-12-07</td></tr></tbody>", body)
+        self.assertEqual(
+            body.partition("</table>")[2].strip(),
+            '<h1 id="heading">Heading</h1>\n\n<p>Body text.</p>',
+        )
+        self.assertNotIn("<hr", body)
+        self.assertNotIn("<h2", body)
+
+    def test_opening_prose_with_a_colon_stays_visible(self):
+        body = self._body("Note: Save first.\n\n# Setup")
+        self.assertEqual(body, '<p>Note: Save first.</p>\n\n<h1 id="setup">Setup</h1>')
+
+    def test_unmatched_opening_rule_preserves_the_preview_while_typing(self):
+        self.assertEqual(self._body("---"), "<hr />")
+        self.assertEqual(
+            self._body("---\ntitle: Draft\n\n# Heading"),
+            '<hr />\n\n<p>title: Draft</p>\n\n<h1 id="heading">Heading</h1>',
+        )
+
+    def test_only_a_leading_mapping_is_front_matter(self):
+        for source, visible in (
+            ("---\nTitle\n---", '<h2 id="title">Title</h2>'),
+            ("---\n\nA paragraph.\n\nNote: Save first.\n\n---", "<p>A paragraph.</p>"),
+            ("Intro\n\n---\ntitle: Draft\n---", "title: Draft"),
+            ("```\n---\ntitle: Example\n---\n```", "<pre><code>---"),
+        ):
+            with self.subTest(source=source):
+                body = self._body(source)
+                self.assertNotIn("<table", body)
+                self.assertIn(visible, body)
+
+    def test_metadata_is_literal_text_even_with_math_enabled(self):
+        body = self._body(
+            "---\n<x>: <script>alert(1)</script> & $x$\n---\nBody **bold** and $y$.",
+            math=True,
+        )
+        self.assertIn("<th>&lt;x&gt;</th>", body)
+        self.assertIn("<td>&lt;script&gt;alert(1)&lt;/script&gt; &amp; $x$</td>", body)
+        self.assertIn("<strong>bold</strong>", body)
+        self.assertEqual(body.count('class="lsp-math"'), 1)
+        self.assertIn('data-lsp-tex="y"', body)
+
+    def test_metadata_alone_does_not_load_math_assets(self):
+        from liveserverplus_lib.markdown_renderer import MarkdownRenderer
+
+        html = MarkdownRenderer().render("---\ntitle: $x$\n---\n# Heading", math=True)
+        self.assertIn("<td>$x$</td>", html)
+        self.assertNotIn("katex.min", html)
+
+    def test_bom_crlf_and_closing_fence_at_eof(self):
+        body = self._body('\ufeff---\r\ntitle: "Release: 1"\r\n---')
+        self.assertIn("<td>Release: 1</td>", body)
+        self.assertTrue(body.endswith("</table>"))
+
+    def test_comments_and_indented_values_stay_out_of_the_body_and_title(self):
+        from liveserverplus_lib.markdown_renderer import guess_markdown_title
+
+        source = "---\n# A comment\ntags:\n  - one\n  - two\n---\n# Real title"
+        body = self._body(source)
+        self.assertIn("<th>tags</th>", body)
+        self.assertIn("<td>- one\n- two</td>", body)
+        self.assertNotIn("A comment", body)
+        self.assertEqual(guess_markdown_title("file.md", source), "Real title")
+
+
 class MarkdownHtmlBlockTests(unittest.TestCase):
     """Raw HTML blocks end where GitHub says they end (issue #9).
 

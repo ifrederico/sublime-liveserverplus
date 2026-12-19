@@ -2,6 +2,7 @@
 
 import os
 import re
+from textwrap import dedent
 from typing import Iterable, List, Optional, Tuple
 
 import markdown2
@@ -113,6 +114,21 @@ body.light {
 .markdown-body table td {
     padding: 6px 13px;
     border: 1px solid rgba(110, 118, 129, 0.4);
+}
+
+.markdown-body .front-matter {
+    margin-bottom: 16px;
+    font-size: 87.5%;
+}
+
+.markdown-body .front-matter th {
+    background-color: rgba(110, 118, 129, 0.1);
+    text-align: left;
+}
+
+.markdown-body .front-matter td {
+    vertical-align: top;
+    white-space: pre-wrap;
 }
 
 .markdown-body blockquote {
@@ -354,6 +370,63 @@ def _escape_html_attr(value: str) -> str:
     return _escape_html_text(value).replace('"', "&quot;").replace("'", "&#39;")
 
 
+# markdown2's metadata extra also consumes unfenced "Note: ..." paragraphs
+# and assumes every opening rule has a closing fence (issue #10).
+_FRONT_MATTER = re.compile(
+    r"\A\ufeff?---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", re.MULTILINE | re.DOTALL
+)
+
+
+def _split_front_matter(text: str) -> Tuple[List[Tuple[str, str]], str]:
+    """Read a leading YAML mapping for display, keeping nested values as text."""
+    match = _FRONT_MATTER.match(text)
+    if not match:
+        return [], text
+
+    fields: List[Tuple[str, List[str]]] = []
+    for line in match.group(1).splitlines():
+        if line.startswith("#"):
+            continue
+        if not line or line.startswith((" ", "\t", "- ")):
+            if fields:
+                fields[-1][1].append(line)
+            elif line.strip():
+                return [], text
+            continue
+
+        key, colon, value = line.partition(":")
+        if not colon or not key or (value and not value[0].isspace()):
+            # An ordinary section between two rules must stay intact.
+            return [], text
+        fields.append((key.rstrip(), [value.strip()]))
+
+    if not fields:
+        return [], text
+
+    return [(key, _front_matter_value(lines)) for key, lines in fields], text[match.end():]
+
+
+def _front_matter_value(lines: List[str]) -> str:
+    """Remove scalar delimiters without interpreting YAML types or tags."""
+    if lines[0] in ("", "|", ">"):
+        return dedent("\n".join(lines[1:])).strip()
+    value = "\n".join(lines).rstrip()
+    if len(value) >= 2 and value[0] in ("'", '"') and value[0] == value[-1]:
+        return value[1:-1]
+    return value
+
+
+def _front_matter_table(fields: List[Tuple[str, str]]) -> str:
+    headers = "".join("<th>{}</th>".format(_escape_html_text(key)) for key, _ in fields)
+    values = "".join("<td>{}</td>".format(_escape_html_text(value)) for _, value in fields)
+    return (
+        '<table class="front-matter" aria-label="YAML front matter">\n'
+        "<thead><tr>{}</tr></thead>\n"
+        "<tbody><tr>{}</tr></tbody>\n"
+        "</table>\n"
+    ).format(headers, values)
+
+
 # ---------------------------------------------------------------------------
 # Raw HTML blocks, the CommonMark way (issue #9)
 #
@@ -573,12 +646,15 @@ class MarkdownRenderer:
         if mermaid and "mermaid" not in extras:
             extras.append("mermaid")
 
-        source = markdown_text
+        fields, source = _split_front_matter(markdown_text)
         math_spans: List[str] = []
         if math:
             source, math_spans = _protect_math(source)
 
-        html_body = str(_GitHubMarkdown(extras=extras).convert(source))
+        # markdown2 emits an empty paragraph for a metadata-only document.
+        html_body = ""
+        if not fields or source.strip():
+            html_body = str(_GitHubMarkdown(extras=extras).convert(source))
 
         if math:
             html_body = _restore_math(html_body, math_spans)
@@ -589,6 +665,9 @@ class MarkdownRenderer:
             math=math and bool(math_spans),
             mermaid=mermaid,
         )
+
+        if fields:
+            html_body = _front_matter_table(fields) + html_body
 
         return HTML_TEMPLATE.format(
             title=self._escape_title(document_title),
@@ -684,7 +763,8 @@ class MarkdownRenderer:
 def guess_markdown_title(file_path: str, markdown_text: str) -> str:
     """Try to pick a sensible title based on heading fallback."""
     first_heading = None
-    for line in markdown_text.splitlines():
+    _, source = _split_front_matter(markdown_text)
+    for line in source.splitlines():
         stripped = line.lstrip()
         if stripped.startswith("#"):
             first_heading = stripped.lstrip("#").strip()

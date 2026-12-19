@@ -149,6 +149,11 @@ highlight.js), so enable it only if you use diagrams.
 Always on, since they cost nothing extra: GitHub alert callouts
 (`> [!NOTE]`, `> [!WARNING]`, …), tables, task lists, and heading anchors.
 
+When a file starts with YAML front matter between two `---` lines, the preview
+shows a table above the document. Each top-level key gets a column. Nested
+values appear as plain text. Until you type the closing `---`, the preview
+renders the file as ordinary Markdown.
+
 Math is detected server-side, which keeps ordinary prose safe — a line like
 `it costs $5 and $10` is left alone rather than being turned into math, and
 dollar signs inside code blocks and `` `code spans` `` are never touched.
