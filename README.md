@@ -126,6 +126,10 @@ Restart the server after changing settings.
 
 ### Markdown preview extras
 
+Each code block has a **Copy code** button, even with syntax highlighting off.
+Click it or use Tab to focus it and press Enter or Space. The preview announces
+whether copying succeeded.
+
 Three preview features are off by default:
 
 ```json

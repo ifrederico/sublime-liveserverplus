@@ -32,6 +32,12 @@ GITHUB_STYLE_CSS = """
 }
 
 body {
+    --code-bg: #151b23;
+    --code-fg: #f0f6fc;
+    --code-keyword: #ff7b72;
+    --code-string: #a5d6ff;
+    --copy-icon: #b1bac4;
+    --copy-focus: #58a6ff;
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
     background-color: var(--body-bg, #0d1117);
@@ -49,6 +55,12 @@ body.light {
     body:not(.dark) {
         --body-bg: #ffffff;
         --body-fg: #24292f;
+        --code-bg: #f6f8fa;
+        --code-fg: #1f2328;
+        --code-keyword: #cf222e;
+        --code-string: #0a3069;
+        --copy-icon: #59636e;
+        --copy-focus: #0969da;
         background-color: var(--body-bg);
         color: var(--body-fg);
     }
@@ -85,7 +97,8 @@ body.light {
     overflow: auto;
     font-size: 85%;
     line-height: 1.45;
-    background-color: rgba(110, 118, 129, 0.15);
+    color: var(--code-fg);
+    background-color: var(--code-bg);
     border-radius: 6px;
 }
 
@@ -97,9 +110,82 @@ body.light {
     padding: 0.2em 0.4em;
 }
 
-.markdown-body pre code {
+/* The pre owns sizing, padding and scrolling, including with highlight.js. */
+.markdown-body pre code,
+.markdown-body pre code.hljs {
+    font-size: inherit;
+    color: inherit;
     background-color: transparent;
     padding: 0;
+    overflow: visible;
+}
+
+/* highlight.js classifies shell commands such as export as built-ins. */
+.markdown-body .hljs-keyword,
+.markdown-body :is(.language-bash, .language-sh, .language-zsh) .hljs-built_in {
+    color: var(--code-keyword);
+}
+
+.markdown-body .hljs-string {
+    color: var(--code-string);
+}
+
+.markdown-body .lsp-code-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    margin: 16px 0;
+    border-radius: 6px;
+    background-color: var(--code-bg);
+}
+
+.markdown-body .lsp-code-block > pre {
+    margin: 0;
+}
+
+.lsp-copy {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 4px 4px 0 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--copy-icon);
+    cursor: pointer;
+}
+
+.lsp-copy:hover {
+    background-color: rgba(110, 118, 129, 0.15);
+}
+
+.lsp-copy:focus-visible {
+    outline: 2px solid var(--copy-focus);
+    outline-offset: 1px;
+}
+
+.lsp-copy:not(.copied) .check-icon,
+.lsp-copy.copied .copy-icon {
+    display: none;
+}
+
+/* Keep errors below the code so it remains available for manual selection. */
+.lsp-copy-status {
+    grid-column: 1 / -1;
+    color: var(--code-fg);
+    font-size: 14px;
+}
+
+.lsp-copy-status:not(:empty) {
+    padding: 0 16px 12px;
+}
+
+/* The checkmark confirms success visually, the live region announces it. */
+.lsp-copy.copied + .lsp-copy-status {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .markdown-body table {
@@ -284,6 +370,77 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 {body_extra}</body>
 </html>
 """
+
+# Keep the control outside the scrolling pre and the copied text. The template
+# is shared by all code blocks, including ones without a language or highlighter.
+_CODE_COPY_CONTROLS = r"""
+<template>
+    <button type="button" class="lsp-copy" aria-label="Copy code to clipboard" title="Copy code">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor"
+             stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+            <g class="copy-icon">
+                <rect x="6.25" y="1.75" width="10" height="10" rx="1.5"/>
+                <path d="M4 6.25h-.75a1.5 1.5 0 0 0-1.5 1.5v7a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5V14"/>
+            </g>
+            <path class="check-icon" d="M2 9l4.5 4.5L16 4" stroke-width="2"/>
+        </svg>
+    </button>
+    <span class="lsp-copy-status" role="status"></span>
+</template>
+<script>
+(() => {
+    const template = document.currentScript.previousElementSibling;
+
+    async function copyText(text, button) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+        // Plain HTTP on a LAN may lack the Clipboard API.
+        const field = document.createElement('textarea');
+        field.value = text;
+        field.readOnly = true;
+        field.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        document.body.appendChild(field);
+        try {
+            field.select();
+            return document.execCommand('copy');
+        } finally {
+            field.remove();
+            button.focus({preventScroll: true});
+        }
+    }
+
+    document.querySelectorAll('.markdown-body pre > code:only-child').forEach(code => {
+        const pre = code.parentElement;
+        const block = document.createElement('div');
+        block.className = 'lsp-code-block';
+        pre.before(block);
+        block.append(pre, template.content.cloneNode(true));
+
+        const button = block.querySelector('.lsp-copy');
+        const status = block.querySelector('.lsp-copy-status');
+        let timer;
+        button.addEventListener('click', async () => {
+            let copied = false;
+            try {
+                // Drop only the final newline added by markdown2.
+                copied = await copyText(code.textContent.replace(/\n$/, ''), button);
+            } catch (error) {
+                // Clipboard access may be denied by the browser.
+            }
+            clearTimeout(timer);
+            button.classList.toggle('copied', copied);
+            status.textContent = copied ? 'Copied!' : 'Copy failed. Select the code to copy it manually.';
+            timer = setTimeout(() => {
+                status.textContent = '';
+                button.classList.remove('copied');
+            }, copied ? 2000 : 5000);
+        });
+    });
+})();
+</script>
+""".strip()
 
 # One pass that walks fenced blocks, inline code, and math together. Because
 # regex alternation is ordered, code constructs win over the math patterns, so
@@ -724,6 +881,9 @@ class MarkdownRenderer:
         head: List[str] = []
         body: List[str] = []
         p = ASSET_URL_PREFIX
+
+        if "<pre><code" in html_body:
+            body.append(_CODE_COPY_CONTROLS)
 
         if syntax_highlighting and 'class="' in html_body and "language-" in html_body:
             head.append(

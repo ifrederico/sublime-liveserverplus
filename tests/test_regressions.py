@@ -66,12 +66,30 @@ class MarkdownPreviewTests(unittest.TestCase):
 
         return MarkdownRenderer().render(text, **features)
 
-    def test_defaults_inject_no_assets(self):
-        """A default preview must stay as light as it was before the extras."""
+    def test_defaults_load_no_external_assets(self):
+        """Copy controls are inline and must not pull in optional bundles."""
         html = self._render("\n\n".join([self.CODE, self.MERMAID, self.MATH]))
 
-        self.assertNotIn("<script", html)
+        self.assertNotRegex(html, r"<script\b[^>]*\bsrc=")
         self.assertNotIn("<link", html)
+
+    def test_copy_controls_are_shared_by_plain_and_highlighted_code_blocks(self):
+        source = self.CODE + "\n\n    a < b && c\n"
+        for enabled in (False, True):
+            with self.subTest(highlighting=enabled):
+                html = self._render(source, syntax_highlighting=enabled)
+                self.assertEqual(html.count('aria-label="Copy code to clipboard"'), 1)
+                self.assertIn('role="status"', html)
+                self.assertIn('<pre><code>a &lt; b &amp;&amp; c\n</code></pre>', html)
+                self.assertEqual("highlight.min.js" in html, enabled)
+
+    def test_no_copy_script_for_inline_code_raw_pre_or_rendered_diagrams(self):
+        for source in ("Use `code`.", "<pre>Plain text</pre>", self.MERMAID):
+            with self.subTest(source=source):
+                html = self._render(source, mermaid=True)
+                self.assertNotIn('aria-label="Copy code to clipboard"', html)
+                if source != self.MERMAID:
+                    self.assertNotIn("<script", html)
 
     def test_assets_are_injected_only_when_the_document_uses_them(self):
         """Each bundle is re-parsed on every reload, so it must be lazy."""
