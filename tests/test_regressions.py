@@ -166,6 +166,49 @@ class MarkdownPreviewTests(unittest.TestCase):
 
         self.assertIn("First line<br />", html)
 
+    def test_list_with_inline_code_right_after_a_paragraph(self):
+        """The options in issue #11 had no blank line before the first bullet."""
+        html = self._render(
+            "Planned options:\n"
+            "- `--pages` (e.g. `1-5`)\n"
+            "- `--model` (model ID)\n\n"
+            "More text."
+        )
+
+        self.assertIn("<p>Planned options:</p>", html)
+        self.assertIn(
+            "<ul>\n<li><code>--pages</code> (e.g. <code>1-5</code>)</li>\n"
+            "<li><code>--model</code> (model ID)</li>\n</ul>", html
+        )
+        self.assertIn("<p>More text.</p>", html)
+
+    def test_lists_render_the_same_with_or_without_a_blank_line_before_them(self):
+        for items in (
+            "* one item",
+            "  - indented\n  - another",
+            "+ first\n  + nested\n+ second",
+            "- [x] done\n- [ ] next",
+            "1. first\n2. second",
+            "- first\n\n  another paragraph\n- second",
+        ):
+            with self.subTest(items=items):
+                self.assertEqual(
+                    self._render("Some wrapped\ntext\n" + items),
+                    self._render("Some wrapped\ntext\n\n" + items),
+                )
+
+    def test_heading_and_blockquote_after_a_list_stay_outside_it(self):
+        html = self._render("Options:\n- one\n## Next\nSteps:\n- two\n> A note")
+
+        self.assertIn('</ul>\n\n<h2 id="next">Next</h2>', html)
+        self.assertIn("</ul>\n\n<blockquote>", html)
+
+    def test_wrapped_year_and_code_examples_stay_literal(self):
+        html = self._render("It happened in\n1984. Then we moved.\n\n```\nOptions:\n- one\n```")
+
+        self.assertIn("<p>It happened in\n1984. Then we moved.</p>", html)
+        self.assertIn("<pre><code>Options:\n- one\n</code></pre>", html)
+
     def test_alerts_use_an_icon_instead_of_a_side_rule(self):
         """Alerts are marked by an icon in front of the title, not a bar."""
         html = self._render("> [!WARNING]\n> Careful.")

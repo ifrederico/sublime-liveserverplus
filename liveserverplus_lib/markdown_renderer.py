@@ -567,8 +567,11 @@ def _find_html_blocks(lines: List[str]) -> List[Tuple[int, int]]:
     return blocks
 
 
+_LIST_ITEM_START = re.compile(r"^ {0,3}([-+*]|[0-9]+\.)[ \t]+\S")
+
+
 class _GitHubMarkdown(markdown2.Markdown):
-    """markdown2 with CommonMark's rules for where a raw HTML block ends."""
+    """Adapt markdown2's block boundaries to GitHub Flavored Markdown."""
 
     def preprocess(self, text: str) -> str:
         # Safe mode sanitises HTML in a later stage; blocks hashed here
@@ -601,6 +604,37 @@ class _GitHubMarkdown(markdown2.Markdown):
             pos = last + 1
         out.extend(lines[pos:])
         return "\n".join(out)
+
+    def _do_lists(self, text: str) -> str:
+        # markdown2 needs a blank line before a top-level list (issue #11).
+        # Its cuddled-lists extra also turns wrapped years into numbered lists
+        # and splits items containing several paragraphs. At this stage code
+        # fences and raw HTML are already protected and sublists are recursive.
+        if self.list_level:
+            return super()._do_lists(text)
+
+        lines = text.split("\n")
+        in_list = False
+        for i, line in enumerate(lines):
+            if not line:
+                continue
+            if i == 0 or not lines[i - 1]:
+                # An indented paragraph can continue the previous list item.
+                if not (in_list and line.startswith(" ")):
+                    in_list = bool(_LIST_ITEM_START.match(line))
+            elif in_list:
+                # Otherwise markdown2 swallows the next unindented block
+                # as part of the last item. Headings have already become HTML.
+                if line.startswith(">") or self._h_tag_re.match(line):
+                    lines[i] = "\n" + line
+                    in_list = False
+            else:
+                marker = _LIST_ITEM_START.match(line)
+                if marker and marker.group(1) in ("-", "+", "*", "1."):
+                    lines[i] = "\n" + line
+                    in_list = True
+
+        return super()._do_lists("\n".join(lines))
 
     def _form_paragraphs(self, text: str) -> str:
         # Lists have been processed by the time paragraphs are formed (each
