@@ -80,13 +80,10 @@
     // Control Markdown scroll sync: "editor" (default), "sync", or false to disable.
     "markdownScrollSync": "editor",
 
-    // The three options below load assets that ship with the plugin — nothing
-    // is fetched from the internet, so they work offline and over LAN/QR.
-    // They are off by default because each one adds JavaScript that the preview
-    // re-parses on every reload; enable only what you use.
+    // Preview assets ship with the plugin and work offline and over LAN/QR.
 
-    // Highlight fenced code blocks (highlight.js, ~125 KB).
-    "markdownSyntaxHighlighting": false,
+    // Highlight fenced code blocks with a language tag (highlight.js, ~125 KB).
+    "markdownSyntaxHighlighting": true,
 
     // Render $...$ and $$...$$ math (KaTeX, ~570 KB including fonts).
     "markdownMath": false,

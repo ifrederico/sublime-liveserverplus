@@ -310,6 +310,20 @@ class ShutdownTests(_ServerTestCase):
 
 
 class HttpTests(_ServerTestCase):
+    def test_markdown_highlighting_defaults_on_and_respects_opt_out(self):
+        self._write("example.md", "```bash\nexport NAME=example\n```")
+        server = self._start(_free_port())
+        status, _, body = self._get(server.port, "/example.md")
+        self.assertEqual(status, 200)
+        self.assertIn(b"/highlight/highlight.min.js", body)
+
+        SETTINGS["markdownSyntaxHighlighting"] = False
+        server.settings.on_settings_change()
+        status, _, body = self._get(server.port, "/example.md")
+        self.assertEqual(status, 200)
+        self.assertNotIn(b"/highlight/", body)
+        self.assertIn(b"export NAME=example", body)
+
     def test_head_resolves_paths_like_get(self):
         """HEAD joined the raw URL onto the folder with no containment check:
         encoded names 404ed, a symlink out of the root answered 200, and on

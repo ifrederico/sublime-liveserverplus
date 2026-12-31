@@ -822,7 +822,7 @@ class MarkdownRenderer:
         markdown_text: str,
         title: Optional[str] = None,
         scroll_mode: str = "editor",
-        syntax_highlighting: bool = False,
+        syntax_highlighting: bool = True,
         math: bool = False,
         mermaid: bool = False,
     ) -> str:
@@ -885,7 +885,8 @@ class MarkdownRenderer:
         if "<pre><code" in html_body:
             body.append(_CODE_COPY_CONTROLS)
 
-        if syntax_highlighting and 'class="' in html_body and "language-" in html_body:
+        # A heading ID such as "language-guide" should not load highlight.js.
+        if syntax_highlighting and re.search(r'<code class="[^"]*\blanguage-', html_body):
             head.append(
                 '    <link rel="stylesheet" media="(prefers-color-scheme: light)"'
                 ' href="{0}/highlight/github.min.css">'.format(p)

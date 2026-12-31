@@ -55,7 +55,7 @@ class InjectionTests(unittest.TestCase):
 
 
 class MarkdownPreviewTests(unittest.TestCase):
-    """Covers the opt-in Markdown preview extras (issue #7)."""
+    """Covers the Markdown preview defaults and optional extras."""
 
     CODE = "```python\nx = 1\n```"
     MERMAID = "```mermaid\ngraph TD; A-->B;\n```"
@@ -66,9 +66,24 @@ class MarkdownPreviewTests(unittest.TestCase):
 
         return MarkdownRenderer().render(text, **features)
 
-    def test_defaults_load_no_external_assets(self):
-        """Copy controls are inline and must not pull in optional bundles."""
+    def test_defaults_highlight_code_but_leave_math_and_diagrams_off(self):
         html = self._render("\n\n".join([self.CODE, self.MERMAID, self.MATH]))
+
+        self.assertIn("language-python", html)
+        self.assertEqual(html.count("/highlight/highlight.min.js"), 1)
+        self.assertIn("/highlight/github.min.css", html)
+        self.assertIn("/highlight/github-dark.min.css", html)
+        self.assertNotIn("katex.min.js", html)
+        self.assertNotIn("mermaid.min.js", html)
+
+    def test_plain_code_and_prose_skip_the_highlighter(self):
+        html = self._render("# Language guide\n\n> [!NOTE]\n> Use `code`.\n\n```\nplain\n```")
+
+        self.assertNotRegex(html, r"<script\b[^>]*\bsrc=")
+        self.assertNotIn("<link", html)
+
+    def test_highlighting_can_be_disabled(self):
+        html = self._render(self.CODE, syntax_highlighting=False)
 
         self.assertNotRegex(html, r"<script\b[^>]*\bsrc=")
         self.assertNotIn("<link", html)
@@ -401,7 +416,7 @@ class MarkdownHtmlBlockTests(unittest.TestCase):
         )
 
         self.assertTrue(body.startswith("<details>\n<summary>Install</summary>"))
-        self.assertIn("<pre><code>npm install\n</code></pre>", body)
+        self.assertIn('<pre><code class="sh language-sh">npm install\n</code></pre>', body)
         self.assertTrue(body.endswith("</details>"))
         self.assertNotIn("<p><details>", body)
 

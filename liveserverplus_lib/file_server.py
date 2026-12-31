@@ -180,7 +180,7 @@ class FileServer:
                 markdown_source,
                 title=title,
                 scroll_mode=scroll_mode,
-                syntax_highlighting=getattr(self.settings, 'markdownSyntaxHighlighting', False),
+                syntax_highlighting=getattr(self.settings, 'markdownSyntaxHighlighting', True),
                 math=getattr(self.settings, 'markdownMath', False),
                 mermaid=getattr(self.settings, 'markdownMermaid', False),
             )

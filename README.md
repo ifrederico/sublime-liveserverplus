@@ -72,7 +72,7 @@ Open a file, folder or workspace (**File ▸ Open Folder**) first.
 ## Features
 
 - **Instant reload** on file changes; optional CSS-only injection. Enable Sublime-only mode when you want immediate reloads on save, or leave it disabled to monitor external tools via Watchdog.  
-- **GitHub-style Markdown preview** with live scroll sync—defaults to editor→browser, switch to "sync" for two-way or `false` to disable. GitHub alert callouts (`> [!NOTE]`) and heading anchors are always on; syntax highlighting, math, and Mermaid diagrams are opt-in (see below).  
+- **GitHub-style Markdown preview** includes syntax highlighting, alert callouts, and heading anchors. Scroll sync follows the editor by default. Choose `"sync"` for two-way scrolling or `false` to disable it.
 - **Mobile preview**: scan a QR code to open the site on devices on the same network. Local-only is the default; LAN access is opt-in.
 - **Port selection**: choose a port at startup or set `"port": 0` for a free one.  
 - **Automatic watcher fallback**: native watchers for performance, seamless polling fallback when macOS hits the file-descriptor limit.  
@@ -109,7 +109,7 @@ Open a file, folder or workspace (**File ▸ Open Folder**) first.
     "maxWatchedDirs": 50,
     "renderMarkdownPreview": true,
     "markdownScrollSync": "editor", // "editor", "sync", or false
-    "markdownSyntaxHighlighting": false, // highlight.js
+    "markdownSyntaxHighlighting": true,  // highlight.js
     "markdownMath": false,               // KaTeX, $...$ and $$...$$
     "markdownMermaid": false,            // ```mermaid diagrams
     "ignoreFiles": ["**/node_modules/**", "**/.git/**", "**/__pycache__/**"],
@@ -130,13 +130,16 @@ Each code block has a **Copy code** button, even with syntax highlighting off.
 Click it or use Tab to focus it and press Enter or Space. The preview announces
 whether copying succeeded.
 
-Three preview features are off by default:
+Syntax highlighting is on by default. Add a language name to the opening
+fence, such as ```` ```bash ```` or ```` ```python ````. To turn it off, set
+`"markdownSyntaxHighlighting": false` in your user or project settings.
+
+Math and Mermaid diagrams are optional. To enable both, add these settings.
 
 ```json
 {
-    "markdownSyntaxHighlighting": true, // highlight fenced code blocks
-    "markdownMath": true,               // render $...$ and $$...$$
-    "markdownMermaid": true             // render ```mermaid diagrams
+    "markdownMath": true,
+    "markdownMermaid": true
 }
 ```
 
@@ -144,11 +147,9 @@ These libraries (highlight.js, KaTeX, Mermaid) **ship with the plugin and are
 served from your own dev server** — nothing is fetched from a CDN, so previews
 keep working offline and over LAN/QR on a phone.
 
-They are opt-in because each one adds JavaScript that the browser re-parses on
-every reload, and the preview reloads on every keystroke. A script is only
-included when the document actually uses it: a file with no diagrams never
-loads Mermaid. Mermaid is by far the heaviest (~3.5 MB vs ~125 KB for
-highlight.js), so enable it only if you use diagrams.
+The preview loads each library only when the document uses it. Files without
+language-tagged code blocks skip highlight.js. Files without diagrams skip
+Mermaid, the largest library at about 3.5 MB.
 
 Always on, since they cost nothing extra: GitHub alert callouts
 (`> [!NOTE]`, `> [!WARNING]`, …), tables, task lists, and heading anchors.

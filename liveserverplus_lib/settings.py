@@ -45,7 +45,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     'maxWatchedDirs': 50,
     'renderMarkdownPreview': True,
     'markdownScrollSync': 'editor',
-    'markdownSyntaxHighlighting': False,
+    'markdownSyntaxHighlighting': True,
     'markdownMath': False,
     'markdownMermaid': False,
 }

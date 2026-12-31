@@ -36,12 +36,10 @@ Markdown Preview:
 • Markdown files are previewed GitHub-style, with live scroll sync.
 • Alert callouts (“> [!NOTE]”, “> [!WARNING]”, …), tables, task lists and
   heading anchors are on by default.
-• Syntax highlighting, math and Mermaid diagrams are opt-in — set
-  “markdownSyntaxHighlighting”, “markdownMath” or “markdownMermaid” to true.
-• Those three ship with the plugin and are served from your own dev server,
-  never a CDN, so previews keep working offline and over LAN/QR on a phone.
-  They are off by default because each adds JavaScript the browser re-parses
-  on every reload; Mermaid is by far the heaviest.
+• Fenced code blocks with a language tag are highlighted by default.
+  Set “markdownSyntaxHighlighting” to false to turn highlighting off.
+• To enable math or Mermaid diagrams, set “markdownMath” or “markdownMermaid”
+  to true. All three libraries ship with the plugin and work offline.
 
 Useful Tips:
 • Watch the Sublime Text status bar for server status and port.
